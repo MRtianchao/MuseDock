@@ -1,0 +1,20 @@
+name: Windows build and tests
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile and test on Windows
+        shell: powershell
+        run: |
+          .\build.ps1
+          .\build.ps1 -Test
+          .\Check.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
+          Get-FileHash .\MuseDock.exe -Algorithm SHA256
