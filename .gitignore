@@ -1,0 +1,32 @@
+# Local builds and UI previews
+*.exe
+*.pdb
+*.dll
+*.zip
+*.msix*
+/bin/
+/obj/
+/sandbox-*/
+/dashboard.png
+/edit.png
+/settings.png
+
+# Never commit account data or local diagnostics
+accounts.json*
+Profiles/
+LocalState/
+WebView2/
+auth/
+*.log
+*.tmp
+*.bak
+*.old
+*.dmp
+*.pfx
+*.key
+.env*
+.vs/
+.vscode/
+*.user
+Thumbs.db
+Desktop.ini
