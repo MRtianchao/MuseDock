@@ -1,80 +1,93 @@
 # Muse Dock
 
-**Windows 上的 Muse 多账号管理与启动工具。** 为每个账号保留独立的本地配置，切换时自动退出并重新启动 Microsoft Store 版 Muse。
+Windows 上的 **Muse 多账号管理与启动工具**。每个账号可以保留自己的本地配置和代理。切换前就能检查目标线路的出口 IP、国家或地区和请求耗时。
 
-A Windows profile switcher and launcher for Muse from Meta. Each profile has its own local app data and optional HTTP or SOCKS5 proxy. Sign in through the official Muse app.
+**[下载 v1.1.0 · Windows x64 单文件版](https://github.com/MRtianchao/MuseDock/releases/download/v1.1.0/MuseDock-v1.1.0-win-x64.exe)**　·　[更新说明](https://github.com/MRtianchao/MuseDock/releases/tag/v1.1.0)　·　[SHA-256 校验文件](https://github.com/MRtianchao/MuseDock/releases/download/v1.1.0/SHA256SUMS.txt)　·　[全部版本](https://github.com/MRtianchao/MuseDock/releases)
 
-![Muse Dock 主界面，使用模拟账号](docs/dashboard.png)
+A Windows launcher for Muse from Meta with separate local profiles, per-account HTTP or SOCKS5 proxies, and exit IP checks.
 
-## 功能
+![Muse Dock 主界面，展示模拟账号、独立代理和检测出口按钮](docs/dashboard.png)
 
-- **切换账号**　添加本地别名，按别名或备注搜索，归档和恢复不常用的账号。
-- **管理启动**　启动、唤起或重启 Muse。确认一次后可选择以后直接切换。
-- **网络设置**　首次使用跟随 Windows 系统设置。可按账号指定 HTTP 或 SOCKS5 代理，检测出口 IP、国家或地区与延迟。
-- **中断恢复**　移动资料前保存切换记录。失败时尝试回滚，遇到同名文件或资料缺失时停止操作。
+## 下载与升级
 
-## 运行环境
+运行需要 Windows x64、.NET Framework 4.8、Windows PowerShell 5.1，以及已安装并启动过的 [Microsoft Store 版 Muse](https://apps.microsoft.com/detail/9ppfk9b2fp5m)。
 
-Windows x64、.NET Framework 4.8、Windows PowerShell 5.1。使用应用需要安装并首次运行 Microsoft Store 版 Muse。编译及模拟测试不依赖已登录的 Muse 账号。
+- **首次使用**　下载上方 EXE，放到固定目录后双击运行，无需编译。若下载的是 GitHub 自动生成的 Source code 压缩包，请回到发布页，选择文件名以 `.exe` 结尾的附件。
+- **从 1.0 升级**　保存工作，完全退出 Muse 和 Muse Dock，包括托盘进程。将新版重命名为 `MuseDock.exe`，替换旧程序即可保留原来的快捷方式。无需删除账号资料。
+- **校验下载**　程序未签名。可在下载目录打开 PowerShell，运行下面的命令，将结果与上方校验文件比对。
 
-开发时在 Windows 10 22H2 与 Muse 6.31.0.0 上测试过主账号与空白配置的往返切换。未验证两个真实账号的长期登录保持。Muse 更新可能改变本地存储结构。
+```powershell
+Get-FileHash .\MuseDock-v1.1.0-win-x64.exe -Algorithm SHA256
+```
 
-## 从源码构建
+## 第一次切换账号
 
-在仓库根目录打开 PowerShell，执行以下命令。
+1. 用第一个账号登录官方 Muse，再打开 Muse Dock。现有配置会显示为「主账号」，可点「编辑」修改别名和备注。
+2. 等手头的任务结束，点击「添加账号」，填写别名，选择「添加并切换」。
+3. 在官方 Muse 窗口登录第二个账号。如果浏览器自动选择了之前的账号，请在授权页面核对身份。
+4. 返回 Muse Dock，点击目标账号旁的「切换并启动」。需要一键切换时，可在「代理与设置」中关闭切换确认。
+
+> **切换会退出并重新启动 Muse。** 同一时间只运行一个账号，未完成的任务可能中断。切换过程中不要从其他入口打开 Muse。登录状态过期后仍需重新验证。
+
+账号列表支持按别名和备注搜索。暂时不用的账号可以归档，之后从「已归档」恢复，原有资料仍会保留。
+
+## 为每个账号设置代理
+
+在「代理与设置」中设置全局默认值。要为某个账号单独指定线路，点击该账号右侧的「编辑」。
+
+| 选项 | 适用场景 |
+| --- | --- |
+| 默认 | 继承 Muse Dock 的全局设置 |
+| 系统 | 跟随 Windows 网络设置，系统已开代理时也可能走代理 |
+| HTTP | 填写主机和端口，暂不支持用户名密码认证 |
+| SOCKS5 | 填写主机和端口，例如 `proxy.example.com:1080`。需要认证时分别填写用户名和密码，免认证时两项都留空 |
+
+![SOCKS5 账号配置示例，使用示例域名，未填写凭据](docs/socks5.png)
+
+**先检测，再保存。** 编辑页中的「检测出口」使用当前输入的设置。账号列表中的同名按钮使用已保存的设置，无需切换账号。保存后，请从 Muse Dock 启动或重启 Muse，让新设置生效。
+
+### 如何看检测结果
+
+- 点击检测后，工具会通过所选配置访问 [country.is](https://country.is/)。服务会看到该请求的公网出口 IP。地区根据 IP 估算，结果不写入账号配置。
+- 毫秒数表示一次 HTTPS 请求的总耗时，包含连接、握手和服务响应。两个账号显示相同 IP 时，先检查是否都选了「默认」，再确认代理商是否分配了相同出口。
+- 检测结果只代表这次请求。工具不修改系统代理，内嵌页面及外部登录浏览器可能沿用系统设置。
+
+### SOCKS5 使用提醒
+
+- 启动前会检查 SOCKS5 协商和认证。更换节点地址会清空输入框中的旧凭据，请重新填写。
+- 支持 TCP 和远程域名解析，不转发 UDP。转发期间关闭管理窗口会最小化，需保持 Muse Dock 运行。退出 Muse 后会释放端口。
+- 本机转发端口只监听回环地址，同机其他进程仍可能使用它。用户名和密码由 Windows 当前用户的 DPAPI 加密保存。SOCKS5 用户名密码认证本身不加密传输，请使用可信代理和网络。
+
+## 本地资料与异常恢复
+
+| 位置 | 内容 |
+| --- | --- |
+| `%LOCALAPPDATA%\Packages\Facebook.Muse_8xx8rvfyw5nnt\LocalState` | 当前账号正在使用的 Muse 资料 |
+| `%LOCALAPPDATA%\MuseDock\Profiles` | 其他账号暂存的本地资料 |
+| `%LOCALAPPDATA%\MuseDock\accounts.json` | 账号别名、代理配置和切换记录 |
+
+切换时，工具先记录要移动的文件和目录，再移动本地资料。遇到错误会尝试回滚。如果切换中断，请先完全退出 Muse，再打开 Muse Dock 按提示恢复。**不要清空、覆盖或合并这些目录。** 停用工具前请先切回希望保留在 Muse 中的账号。
+
+代理凭据的加密不覆盖整个 Muse 资料目录。外部浏览器、Windows 凭据、系统权限和云端会话也不在本地配置的隔离范围内。反馈问题前请阅读[安全与隐私说明](SECURITY.md)，不要上传真实账号资料或未打码的截图。
+
+## 从源码构建与测试
+
+在仓库根目录打开 PowerShell。构建使用系统自带的 C# 编译器，无需下载 NuGet 依赖。
 
 ```powershell
 .\build.ps1
-.\MuseDock.exe
-```
-
-构建使用系统自带的 C# 编译器，无需下载 NuGet 依赖。生成的本地程序未签名。
-
-## 第一次切换
-
-1. 先在 Muse 中登录第一个账号，再启动 Muse Dock。已有资料会对应“主账号”，可自行修改别名。
-2. 点击“添加账号”，填写别名，选择“添加并切换”。先保存工作，确认当前没有正在执行的任务。
-3. 在 Muse 官方窗口中登录另一个账号。浏览器若自动选择了之前的账号，请在授权页面核对身份。
-4. 点击目标账号旁的“切换并启动”即可返回。不同账号不能同时运行。若需一键操作，可在“代理与设置”中关闭切换确认。
-
-**切换时工具会关闭 Muse，并可能结束残留的托盘进程和浏览器桥接进程。** 这可能中断任务。不要在切换过程中从其他入口启动 Muse。
-
-## 资料与代理
-
-| 位置 | 用途 |
-| --- | --- |
-| `%LOCALAPPDATA%\Packages\Facebook.Muse_8xx8rvfyw5nnt\LocalState` | 当前账号正在使用的资料 |
-| `%LOCALAPPDATA%\MuseDock\Profiles` | 暂未使用的账号资料 |
-| `%LOCALAPPDATA%\MuseDock\accounts.json` | 本地别名、代理设置及切换记录 |
-
-工具在同一台电脑上移动本地资料，保留 Muse 自己的登录状态。资料可能包含敏感信息，工具未额外加密。Windows 凭据、外部浏览器、系统权限和云端会话不在此隔离范围内。不要分享这些目录。
-
-如遇异常中断，先完全退出 Muse，打开 Muse Dock 按提示恢复。切勿直接清空资料目录。停用工具前请先切回希望保留在 Muse 中的账号。更多内容见[安全说明](SECURITY.md)。
-
-### SOCKS5 与出口检测
-
-1. 在“代理与设置”里选择全局网络，或在账号右侧点“编辑”，选择 **SOCKS5**，为该账号单独绑定线路。选择“默认”会继承全局配置，“系统”则跟随 Windows。
-2. 输入主机和端口，例如 `proxy.example.com:1080`。用户名和密码分别填写。免认证节点请将两项都留空。更换节点地址会清空旧凭据，避免把密码交给其他节点。
-3. 点击“检测出口”，通过所选线路访问 https://api.country.is/ 。检测返回本次请求的公网 IP、国家或地区和 HTTPS 请求总耗时，包含代理连接、握手和服务响应时间。它不是 ICMP ping，IP 地理数据也可能不准确。检测结果不写入账号配置。账号列表中的“检测出口”使用已保存的设置，无需切换账号。
-4. 保存后，从 Muse Dock 启动或重启 Muse。切换前先检查 SOCKS5 协商及认证。启用 S5 时，Muse Dock 在随机本机回环端口提供 HTTP 转发，关闭管理窗口会最小化。退出 Muse 后会释放端口。请勿在转发时强制退出管理工具。
-
-支持 HTTP 和 SOCKS5 上游的主机名或 IPv4 地址。HTTP 上游不支持认证。SOCKS5 支持 TCP、远程域名解析和用户名密码认证，不转发 UDP。凭据由 Windows DPAPI 当前用户保护，不随地址显示。SOCKS5 本身不加密认证数据，请使用可信代理和网络。请勿将索引或备份文件分享给他人。
-
-检测针对所选网络配置，不能证明 Muse 的每个请求都经过该线路。内嵌页面、外部浏览器或单独的网络组件可能沿用系统设置。工具不修改系统代理，不保证不同代理具有不同出口。
-
-## 测试与贡献
-
-```powershell
 .\build.ps1 -Test
 .\Check.exe
 ```
 
-测试在新建的 `sandbox-*` 目录内运行，使用模拟账号，覆盖目录隔离、故障回滚、中断恢复、代理输入和账号搜索。预览图生成在仓库根目录。修改切换逻辑时，请补充相应的故障恢复测试。
+测试使用模拟账号和本机临时代理，覆盖资料隔离、中断恢复、代理认证与转发。测试数据放在新建的 `sandbox-*` 目录中，界面预览图生成在仓库根目录。修改切换逻辑时请补充相应的故障恢复测试。
 
-图标由项目自行绘制。可选用 Python 3 在根目录执行 `python docs/generate-icon.py` 重新生成。
+已在 Windows 10 22H2 和 Muse 6.31.0.0 上测试主账号与空白配置之间的往返切换。尚未验证两个真实账号的长期登录保持。Muse 更新可能改变本地存储结构。
+
+可选用 Python 3 在根目录执行 `python docs/generate-icon.py` 重新生成项目图标。
 
 ## 致谢与许可
 
-账号列表与切换流程参考 [Cockpit Tools](https://github.com/jlcodes99/cockpit-tools)。Muse Dock 是独立第三方项目，与 Meta 和 Cockpit Tools 没有隶属关系。仓库不含 Muse 客户端或官方图标。
+账号管理流程参考 [Cockpit Tools](https://github.com/jlcodes99/cockpit-tools)。Muse Dock 为独立第三方项目，与 Meta 和 Cockpit Tools 没有隶属关系。仓库不含 Muse 客户端或官方图标。
 
 [MIT License](LICENSE) · Copyright © 2026 Muse Dock contributors
