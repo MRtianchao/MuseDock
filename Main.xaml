@@ -110,7 +110,7 @@
       </ScrollViewer>
       <Border Grid.Row="4" Background="White" BorderBrush="#E1E7F0" BorderThickness="0,1,0,0" Padding="30,0">
         <DockPanel>
-          <TextBlock DockPanel.Dock="Right" Text="Muse Dock   1.1" VerticalAlignment="Center" FontFamily="Segoe UI" Foreground="#7E8DA5" Margin="16,0,0,0" FontSize="12" />
+          <TextBlock DockPanel.Dock="Right" Text="Muse Dock   1.2" VerticalAlignment="Center" FontFamily="Segoe UI" Foreground="#7E8DA5" Margin="16,0,0,0" FontSize="12" />
           <TextBlock Name="Status" Foreground="#506485" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
         </DockPanel>
       </Border>

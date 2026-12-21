@@ -6,7 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Markup;
-using System.Windows.Threading;
+
 using System.Threading.Tasks;
 using System.Threading;
 using System.Diagnostics;
@@ -19,7 +19,8 @@ namespace MuseDock
         Window win;
         Store s;
         bool working, archives;
-        DispatcherTimer tick;
+        Process observed;
+
         T Get<T>(string name)
             where T : FrameworkElement
         {
@@ -76,6 +77,7 @@ namespace MuseDock
 
         void Error(Exception ex)
         {
+            if (!win.IsVisible && handle != IntPtr.Zero && !quitting) RestoreWindow();
             MessageBox.Show(win, ex.Message, "Muse Dock", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 
@@ -171,7 +173,13 @@ namespace MuseDock
         {
             var f = Form("代理与设置");
             var proxy = ProxyOptions(f, s.C.Proxy, true);
-            Description(f, "S5 转发期间关闭窗口会最小化。内嵌页面和外部浏览器可能沿用系统代理。");
+            var tray = new CheckBox
+            {
+                Content = "点击 × 隐藏到系统托盘（取消勾选则直接退出）",
+                IsChecked = !s.C.ExitOnClose, Margin = Gap(16)
+            };
+            f.Children.Add(tray);
+            Description(f,"双击托盘图标恢复窗口，右键切换账号或退出。退出会停止 S5 转发。");
             var quick = new CheckBox
             {
                 Content = "切换和重启时不再询问",
@@ -190,6 +198,7 @@ namespace MuseDock
             Put(actions, Btn("保存设置", () =>
             {
                 s.C.Proxy = proxy();
+                s.C.ExitOnClose = tray.IsChecked != true;
                 s.C.Quick = quick.IsChecked == true;
                 Save();
             }, true));
@@ -385,16 +394,52 @@ namespace MuseDock
             }
         }
 
+        void ReleaseObserver()
+        {
+            if (observed == null) return;
+            observed.Exited -= OnMuseExit;
+            observed.Dispose();
+            observed = null;
+        }
+
+        void OnMuseExit(object sender, EventArgs args)
+        {
+            win.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (!Object.ReferenceEquals(sender, observed)) return;
+                ReleaseObserver();
+                if (!working) Guard(Update);
+            }));
+        }
+
+#if TEST
+        Func<Process> testProcess = () => null;
+#endif
+        Process Observe()
+        {
+            if (observed != null && !observed.HasExited) return observed;
+            ReleaseObserver();
+#if TEST
+            observed = testProcess();
+#else
+            observed = Host.Running();
+#endif
+            if (observed != null)
+            {
+                observed.Exited += OnMuseExit;
+                try { observed.EnableRaisingEvents = true; }
+                catch (InvalidOperationException) { ReleaseObserver(); }
+            }
+            return observed;
+        }
+
         void Update()
         {
             if (working)
                 return;
-#if TEST
-        Process p=null;
-#else
             ProxyRuntime.Cleanup();
-            var p = Host.Running();
-#endif
+
+            var p = Observe();
             bool live = p != null;
             Get<TextBlock>("RunStatus").Text = live ? "Muse 运行中" : "Muse 未启动";
             Get<System.Windows.Shapes.Ellipse>("Led").Fill = ColorOf(live ? "#61E5B3" : "#9AABCE");
@@ -416,7 +461,7 @@ namespace MuseDock
         void Refresh()
         {
             Get<TextBlock>("Current").Text = s.C.Current.Name;
-            Render();
+            if (!rowsReleased || win.IsVisible) { rowsReleased=false; Render(); }
             Update();
             if (s.C.Pending != null)
                 Recovery();
@@ -427,7 +472,7 @@ namespace MuseDock
             var f = Form("上次切换未完成");
             Description(f, "为保护原有数据，已暂停启动。请先退出 Muse，再恢复切换前的本地资料。");
             var buttons = Actions(f);
-            Put(buttons, Btn("退出工具", () => win.Close()));
+            Put(buttons, Btn("退出工具", RequestExit));
             Put(buttons, Btn("恢复资料", () =>
             {
                 s.Recover();
@@ -437,13 +482,20 @@ namespace MuseDock
             }, true));
         }
 
+#if TEST
+        Action<Account> testRun;
+#endif
         void Run(Account a, bool restart)
         {
             if (working)
                 return;
-            bool close = Host.Running() != null && (restart || s.C.Active != a.Id);
+#if TEST
+            if(testRun!=null){testRun(a);return;}
+#endif
+            bool close = Host.IsRunning() && (restart || s.C.Active != a.Id);
             if (close && !s.C.Quick)
             {
+                if (!win.IsVisible || win.WindowState == WindowState.Minimized) RestoreWindow();
                 var f = Form(restart ? "重启 Muse" : "切换到「" + a.Name + "」");
                 Description(f, "工具会关闭 Muse 并结束残留的托盘进程，浏览器连接也可能中断。请先保存工作，等待任务结束。");
                 var quick = new CheckBox
@@ -521,37 +573,11 @@ namespace MuseDock
                 if (e.Key == System.Windows.Input.Key.Escape && s.C.Pending == null && !working)
                     Hide();
             };
-            win.Closing += (o, e) =>
-            {
-                if (working)
-                {
-                    e.Cancel = true;
-                    Info("操作完成后即可关闭。");
-                }
-                else if (ProxyRuntime.Active)
-                {
-                    e.Cancel = true;
-                    Hide();
-                    win.WindowState = WindowState.Minimized;
-                    Info("SOCKS5 转发中，退出 Muse 后即可关闭。");
-                }
-            };
-            tick = new DispatcherTimer
-            {
-                Interval = TimeSpan.FromSeconds(3)
-            };
-            tick.Tick += (o, e) =>
-            {
-                try
-                {
-                    Update();
-                }
-                catch
-                {
-                }
-            };
-            tick.Start();
-            Info("账号名称是本地别名。每个新账号首次切换后，请在 Muse 中登录。");
+            win.SourceInitialized += (o,e) => InstallTray();
+            win.Closing += HandleClosing;
+            win.Activated += (o,e) => { if (!working) Guard(Update); };
+            win.Closed += (o,e) => { DisposeTray(); ReleaseObserver(); ProxyRuntime.Reset(); };
+            Info("点击 × 隐藏到托盘，双击托盘图标恢复，右键切号或退出。");
             Refresh();
         }
 
@@ -568,6 +594,12 @@ namespace MuseDock
             {
                 if (!own)
                 {
+                    try
+                    {
+                        using (var signal = EventWaitHandle.OpenExisting(WakeName)) signal.Set();
+                        return;
+                    }
+                    catch (WaitHandleCannotBeOpenedException) {}
                     foreach (var proc in Process.GetProcessesByName(Process.GetCurrentProcess().ProcessName))
                     {
                         if (proc.MainWindowHandle != IntPtr.Zero)
@@ -583,9 +615,12 @@ namespace MuseDock
 
                 try
                 {
+                    // This static control panel does not need a resident D3D device.
+                    RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
                     var app = new Application();
                     var gui = new App();
                     gui.Build(new Store(Host.Home, Host.Live, Host.Busy));
+                    app.SessionEnding += (o,e) => gui.shellEnding = true;
                     app.Run(gui.win);
                 }
                 catch (Exception ex)

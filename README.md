@@ -2,7 +2,7 @@
 
 Windows 上的 **Muse 多账号管理与启动工具**。每个账号可以保留自己的本地配置和代理。切换前就能检查目标线路的出口 IP、国家或地区和请求耗时。
 
-**[下载 v1.1.0 · Windows x64 单文件版](https://github.com/MRtianchao/MuseDock/releases/download/v1.1.0/MuseDock-v1.1.0-win-x64.exe)**　·　[更新说明](https://github.com/MRtianchao/MuseDock/releases/tag/v1.1.0)　·　[SHA-256 校验文件](https://github.com/MRtianchao/MuseDock/releases/download/v1.1.0/SHA256SUMS.txt)　·　[全部版本](https://github.com/MRtianchao/MuseDock/releases)
+**[下载 v1.2.0 · Windows x64 单文件版](https://github.com/MRtianchao/MuseDock/releases/download/v1.2.0/MuseDock-v1.2.0-win-x64.exe)**　·　[更新说明](https://github.com/MRtianchao/MuseDock/releases/tag/v1.2.0)　·　[SHA-256 校验文件](https://github.com/MRtianchao/MuseDock/releases/download/v1.2.0/SHA256SUMS.txt)　·　[全部版本](https://github.com/MRtianchao/MuseDock/releases)
 
 A Windows launcher for Muse from Meta with separate local profiles, per-account HTTP or SOCKS5 proxies, and exit IP checks.
 
@@ -13,12 +13,28 @@ A Windows launcher for Muse from Meta with separate local profiles, per-account 
 运行需要 Windows x64、.NET Framework 4.8、Windows PowerShell 5.1，以及已安装并启动过的 [Microsoft Store 版 Muse](https://apps.microsoft.com/detail/9ppfk9b2fp5m)。
 
 - **首次使用**　下载上方 EXE，放到固定目录后双击运行，无需编译。若下载的是 GitHub 自动生成的 Source code 压缩包，请回到发布页，选择文件名以 `.exe` 结尾的附件。
-- **从 1.0 升级**　保存工作，完全退出 Muse 和 Muse Dock，包括托盘进程。将新版重命名为 `MuseDock.exe`，替换旧程序即可保留原来的快捷方式。无需删除账号资料。
+- **从旧版升级**　保存工作，完全退出 Muse 和 Muse Dock，包括托盘进程。将新版重命名为 `MuseDock.exe`，替换旧程序即可保留原来的快捷方式。无需删除账号资料。
 - **校验下载**　程序未签名。可在下载目录打开 PowerShell，运行下面的命令，将结果与上方校验文件比对。
 
 ```powershell
-Get-FileHash .\MuseDock-v1.1.0-win-x64.exe -Algorithm SHA256
+Get-FileHash .\MuseDock-v1.2.0-win-x64.exe -Algorithm SHA256
 ```
+
+## v1.2.0 · 系统托盘
+
+点击 **×** 后，Muse Dock 默认隐藏到 Windows 通知区域。找不到图标时，点击任务栏右侧的 **∧** 查看隐藏图标。
+
+| 操作 | 效果 |
+| --- | --- |
+| 双击托盘图标或再次启动 Muse Dock | 恢复原窗口，不重复启动 |
+| 右键 → 启动 / 唤起 Muse | 使用当前账号打开 Muse |
+| 右键 → 切换账号 | 选择未归档的账号，沿用主界面的切换确认设置 |
+| 右键 → 代理与设置 | 调整代理或关闭行为 |
+| 右键 → 退出 Muse Dock | 完全退出管理工具。若正在转发 SOCKS5，会先提示断开连接 |
+
+偏好直接退出时，打开「代理与设置」，取消勾选「点击 × 隐藏到系统托盘」并保存。普通最小化仍会保留任务栏按钮。切换账号期间请等操作完成后再退出。如果托盘菜单暂不可用，先恢复窗口，完成或取消正在编辑的表单。
+
+后台通过进程退出事件释放转发端口，取消定时扫描。隐藏窗口时会释放账号列表控件，恢复时重新加载。
 
 ## 第一次切换账号
 
@@ -55,7 +71,7 @@ Get-FileHash .\MuseDock-v1.1.0-win-x64.exe -Algorithm SHA256
 ### SOCKS5 使用提醒
 
 - 启动前会检查 SOCKS5 协商和认证。更换节点地址会清空输入框中的旧凭据，请重新填写。
-- 支持 TCP 和远程域名解析，不转发 UDP。转发期间关闭管理窗口会最小化，需保持 Muse Dock 运行。退出 Muse 后会释放端口。
+- 支持 TCP 和远程域名解析，不转发 UDP。隐藏到托盘后转发继续。退出 Muse 后会释放端口，Muse Dock 仍可从托盘打开。
 - 本机转发端口只监听回环地址，同机其他进程仍可能使用它。用户名和密码由 Windows 当前用户的 DPAPI 加密保存。SOCKS5 用户名密码认证本身不加密传输，请使用可信代理和网络。
 
 ## 本地资料与异常恢复

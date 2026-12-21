@@ -28,6 +28,7 @@ namespace MuseDock
         public string Active, Proxy = "system", LastLaunch = "", LastProxy = "";
         public Transfer Pending;
         public bool Quick = false;
+        public bool ExitOnClose = false;
         [ScriptIgnore]
         public Account Current
         {

@@ -63,33 +63,76 @@ namespace MuseDock
             return sw.ElapsedMilliseconds;
         }
 
+        // WTS lists names and PIDs without building a full process/thread snapshot.
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        struct Entry
+        {
+            public int Session, Pid;
+            public IntPtr Name, Sid;
+        }
+
+        [System.Runtime.InteropServices.DllImport("wtsapi32.dll", EntryPoint="WTSEnumerateProcessesW")]
+        static extern bool Enumerate(IntPtr server, int reserved, int version, out IntPtr entries, out int count);
+        [System.Runtime.InteropServices.DllImport("wtsapi32.dll")]
+        static extern void WTSFreeMemory(IntPtr entries);
+
+        static int CurrentSession()
+        {
+            using (var self = Process.GetCurrentProcess()) return self.SessionId;
+        }
+        static readonly int Session = CurrentSession();
+
         public static Process Running()
         {
-            foreach (var p in Process.GetProcessesByName("Muse.Root"))
+            IntPtr entries;
+            int count;
+            if (Enumerate(IntPtr.Zero, 0, 1, out entries, out count))
             {
                 try
                 {
-                    if (p.SessionId == Process.GetCurrentProcess().SessionId && !p.HasExited)
-                        return p;
+                    int size=System.Runtime.InteropServices.Marshal.SizeOf(typeof(Entry));
+                    for (int i=0; i<count; ++i)
+                    {
+                        var item=(Entry)System.Runtime.InteropServices.Marshal.PtrToStructure(IntPtr.Add(entries,i*size), typeof(Entry));
+                        if (item.Session!=Session || item.Name==IntPtr.Zero ||
+                            !String.Equals(System.Runtime.InteropServices.Marshal.PtrToStringUni(item.Name),"Muse.Root.exe",StringComparison.OrdinalIgnoreCase)) continue;
+                        try
+                        {
+                            var p=Process.GetProcessById(item.Pid);
+                            if (!p.HasExited && String.Equals(p.ProcessName,"Muse.Root",StringComparison.OrdinalIgnoreCase)) return p;
+                            p.Dispose();
+                        }
+                        catch(ArgumentException){}
+                        catch(InvalidOperationException){}
+                    }
+                    return null;
                 }
-                catch
-                {
-                }
+                finally { WTSFreeMemory(entries); }
             }
-
-            return null;
+            Process result=null;
+            foreach (var p in Process.GetProcessesByName("Muse.Root"))
+            {
+                try { if(result==null && p.SessionId==Session && !p.HasExited) result=p; }
+                catch(InvalidOperationException){}
+                if(p!=result) p.Dispose();
+            }
+            return result;
         }
 
+        public static bool IsRunning()
+        {
+            using(var p=Running()) return p!=null;
+        }
         public static bool Busy()
         {
-            if (Running() != null)
+            if (IsRunning())
                 return true;
             using (var query = new ManagementObjectSearcher("SELECT Name, CommandLine,SessionId FROM Win32_Process WHERE Name='msedgewebview2.exe' OR Name='Muse.FileWorker.exe' OR Name='Muse.ChromeHost.exe'"))
             using (var all = query.Get())
             {
                 foreach (ManagementObject o in all)
                 {
-                    if (Convert.ToInt32(o["SessionId"]) != Process.GetCurrentProcess().SessionId)
+                    if (Convert.ToInt32(o["SessionId"]) != Session)
                         continue;
                     string cmd = Convert.ToString(o["CommandLine"]);
                     if (Convert.ToString(o["Name"]).StartsWith("Muse.") || cmd.IndexOf(Family, StringComparison.OrdinalIgnoreCase) >= 0 || cmd.IndexOf("--webview-exe-name=Muse.Root.exe", StringComparison.OrdinalIgnoreCase) >= 0)
@@ -128,13 +171,13 @@ namespace MuseDock
                 Thread.Sleep(350);
                 if (!Busy())
                     return;
-                if (i == 3 && Running() == null)
+                if (i == 3 && !IsRunning())
                 {
                     foreach (var helper in Process.GetProcessesByName("Muse.ChromeHost"))
                     {
                         try
                         {
-                            if (helper.SessionId == Process.GetCurrentProcess().SessionId && helper.MainModule.FileName.IndexOf(@"\WindowsApps\Facebook.Muse_", StringComparison.OrdinalIgnoreCase) >= 0)
+                            if (helper.SessionId == Session && helper.MainModule.FileName.IndexOf(@"\WindowsApps\Facebook.Muse_", StringComparison.OrdinalIgnoreCase) >= 0)
                                 helper.Kill();
                         }
                         catch (InvalidOperationException)
@@ -212,10 +255,16 @@ namespace MuseDock
             {
                 Thread.Sleep(300);
                 var p = Running();
-                if (p == null || p.MainWindowHandle == IntPtr.Zero || !p.Responding)
+                if (p == null)
                     continue;
+                if (p.MainWindowHandle == IntPtr.Zero || !p.Responding)
+                {
+                    p.Dispose();
+                    continue;
+                }
                 ProxyRuntime.Attach(p);
                 s.C.LastLaunch = Stamp(p);
+                if (!ProxyRuntime.Active) p.Dispose();
                 s.C.LastProxy = route;
                 s.C.Current.Last = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
                 s.Save();
@@ -234,7 +283,7 @@ namespace MuseDock
         {
             if (s.C.Pending != null)
                 throw new IOException("请先恢复中断的切换。");
-            if (target == s.C.Active && Running() != null && !restart)
+            if (target == s.C.Active && IsRunning() && !restart)
             {
                 Focus();
                 report("已唤起 Muse。修改代理后需重启生效。");

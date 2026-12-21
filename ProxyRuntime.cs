@@ -25,6 +25,7 @@ namespace MuseDock
             if (current != null)
                 current.Dispose();
             current = null;
+            if (owner != null) owner.Dispose();
             owner = null;
         }
 

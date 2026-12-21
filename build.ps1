@@ -18,7 +18,7 @@ if ($Test) {
 
 Push-Location -LiteralPath $PSScriptRoot
 try {
-    & "$fx\csc.exe" @flags App.cs Profiles.cs Host.cs Socks.cs ProxyRuntime.cs ProxyPanel.cs
+    & "$fx\csc.exe" @flags App.cs Profiles.cs Host.cs Socks.cs ProxyRuntime.cs ProxyPanel.cs Tray.cs
     if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
 } finally {
     Pop-Location

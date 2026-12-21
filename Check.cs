@@ -44,6 +44,12 @@ namespace MuseDock
                     return 0;
                 }
 
+                if (args.Length == 1 && args[0] == "--idle-child")
+                {
+                    System.Threading.Thread.Sleep(1600);
+                    return 0;
+                }
+                RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
                 var app = new Application();
                 var baseDir = Path.Combine(Environment.CurrentDirectory, "sandbox-" + Guid.NewGuid().ToString("N"));
                 var live = Path.Combine(baseDir, "LocalState");
@@ -208,6 +214,67 @@ namespace MuseDock
                 gui.Hide();
                 gui.Get<TextBox>("Search").Text = "个人";
                 Assert(gui.Get<StackPanel>("Rows").Children.Count == 1, "search");
+                Assert(!r.C.ExitOnClose,"default X hides to tray for existing configurations");
+                var opts=gui.TrayAccounts();
+                Assert(opts.Count==3,"tray lists accounts independently of search");
+                opts[2].Archived=true;
+                Assert(gui.TrayAccounts().Count==2,"archive filtered from tray");
+                opts[2].Archived=false;
+                Account chosen=null;
+                gui.testRun=a=>chosen=a;
+                gui.TrayAction(LaunchCommand,opts);
+                Assert(chosen==r.C.Current,"tray launches current account");
+                gui.TrayAction(FirstProfile+1,opts);
+                Assert(chosen==opts[1],"switch routes selected account");
+                gui.working=true;
+                gui.TrayAction(LaunchCommand,opts);
+                Assert(chosen==opts[1],"tray blocks concurrent actions");
+                gui.working=false;
+                r.C.ExitOnClose=true;r.Save();r.Load();
+                Assert(r.C.ExitOnClose,"exit preference persisted");
+                r.C.ExitOnClose=false;r.Save();
+                if(args.Contains("--tray"))
+                {
+                    gui.win.ShowActivated=false;
+                    gui.win.Show();
+                    Assert(gui.trayReady && gui.Notify(1),"Explorer accepted native icon");
+                    var menu=gui.CreateTrayMenu(gui.TrayAccounts());
+                    Assert(menu!=IntPtr.Zero && DestroyMenu(menu),"native menu created and released");
+                    gui.win.Close();
+                    gui.win.Dispatcher.Invoke(new Action(()=>{}),System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                    Assert(!gui.win.IsVisible && gui.trayReady,"X hides window and retains tray");
+                    bool handled=false;
+                    gui.TrayHook(gui.handle,TrayMessage,new IntPtr(1),new IntPtr(0x203),ref handled);
+                    gui.win.Dispatcher.Invoke(new Action(()=>{}),System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                    Assert(gui.win.IsVisible && handled,"double click restores window");
+                    gui.win.Close();
+                    gui.win.Dispatcher.Invoke(new Action(()=>{}),System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                }
+                var start = new System.Diagnostics.ProcessStartInfo(typeof(App).Assembly.Location, "--idle-child")
+                { UseShellExecute=false, CreateNoWindow=true };
+                using (var child = System.Diagnostics.Process.Start(start))
+                {
+                    int scans = 0;
+                    gui.testProcess = () => { scans++; return child.HasExited ? null : System.Diagnostics.Process.GetProcessById(child.Id); };
+                    ProxyRuntime.Start("socks5://127.0.0.1:1080");
+                    ProxyRuntime.Attach(System.Diagnostics.Process.GetProcessById(child.Id));
+                    gui.Update();
+                    gui.Update();
+                    Assert(scans == 1 && gui.observed != null, "process watcher reuses existing subscription");
+                    Assert(ProxyRuntime.Active, "SOCKS relay stays active while owner runs");
+                    var frame = new System.Windows.Threading.DispatcherFrame();
+                    var timeout = new System.Windows.Threading.DispatcherTimer {Interval=TimeSpan.FromSeconds(6)};
+                    timeout.Tick += (o,e) => frame.Continue=false;
+                    timeout.Start();
+                    gui.observed.Exited += (o,e)=>gui.win.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle,new Action(()=>frame.Continue=false));
+
+                    System.Windows.Threading.Dispatcher.PushFrame(frame);
+                    timeout.Stop();
+                    Assert(!ProxyRuntime.Active && gui.observed==null && !gui.quitting, "exit event releases relay without closing dock");
+                }
+                if(args.Contains("--tray"))Assert(gui.trayReady && !gui.win.IsVisible,"tray remains after relay stops");
+                gui.TrayAction(QuitCommand,gui.TrayAccounts());
+                Assert(gui.quitting && !gui.trayReady,"explicit exit releases tray icon");
                 Console.WriteLine("ALL TESTS PASSED");
                 return 0;
             }

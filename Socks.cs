@@ -263,10 +263,11 @@ namespace MuseDock
             local.ReceiveTimeout = 10000;
             local.NoDelay = true;
             var stream = local.GetStream();
-            var buf = new byte[32768];
+            var buf = new byte[4096];
             int len = 0, stop = -1;
-            while (stop < 0 && len < buf.Length)
+            while (stop < 0 && len < 32768)
             {
+                if (len == buf.Length) Array.Resize(ref buf, buf.Length * 2);
                 int n = stream.Read(buf, len, buf.Length - len);
                 if (n == 0)
                     return;
@@ -311,8 +312,9 @@ namespace MuseDock
 
                 if (len > stop)
                     remote.Write(buf, stop, len - stop);
-                var send = stream.CopyToAsync(remote);
-                var receive = remote.CopyToAsync(stream);
+                buf = null;
+                var send = stream.CopyToAsync(remote, 16384);
+                var receive = remote.CopyToAsync(stream, 16384);
                 var done = await Task.WhenAny(send, receive).ConfigureAwait(false);
                 if (done == send && !send.IsFaulted)
                 {
