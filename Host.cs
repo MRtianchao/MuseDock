@@ -176,7 +176,14 @@ namespace MuseDock
 
         public static void Preflight(string proxy)
         {
-            Probe(proxy);
+            if (Socks.Is(proxy))
+            {
+                using (var connection = new Socks(proxy).Connect(null, 0))
+                {
+                }
+            }
+            else
+                Probe(proxy);
             Version = Shell("check", "system");
             if (!Directory.Exists(Live))
                 throw new IOException("找不到 Muse 的本地目录，请从开始菜单启动一次 Muse。");
@@ -191,13 +198,23 @@ namespace MuseDock
         {
             if (s.C.Pending != null)
                 throw new IOException("资料切换尚未完成。");
-            Shell("start", route);
+            try
+            {
+                Shell("start", ProxyRuntime.Start(route));
+            }
+            catch
+            {
+                ProxyRuntime.Reset();
+                throw;
+            }
+
             for (int i = 0; i < 80; i++)
             {
                 Thread.Sleep(300);
                 var p = Running();
                 if (p == null || p.MainWindowHandle == IntPtr.Zero || !p.Responding)
                     continue;
+                ProxyRuntime.Attach(p);
                 s.C.LastLaunch = Stamp(p);
                 s.C.LastProxy = route;
                 s.C.Current.Last = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
@@ -205,6 +222,11 @@ namespace MuseDock
                 return;
             }
 
+            var pending = Running();
+            if (pending == null)
+                ProxyRuntime.Reset();
+            else
+                ProxyRuntime.Attach(pending);
             throw new IOException("未检测到 Muse 主窗口。当前配置已保留，可重试启动或切回原账号。");
         }
 
@@ -220,11 +242,14 @@ namespace MuseDock
             }
 
             var a = s.C.Items.Single(x => x.Id == target && !x.Archived);
-            string proxy = Normalize(s.C.Route(a));
+            string proxy = s.C.Route(a);
+            if (!Socks.Is(proxy))
+                proxy = Normalize(proxy);
             report("检查安装和代理…");
             Preflight(proxy);
             report("正在退出 Muse 并等待资料释放…");
             Stop();
+            ProxyRuntime.Reset();
             if (target != s.C.Active)
             {
                 report("正在切换本地资料…");

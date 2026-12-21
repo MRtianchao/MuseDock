@@ -37,6 +37,13 @@ namespace MuseDock
         {
             try
             {
+                if (args.Length == 1 && args[0] == "--check-network")
+                {
+                    var info = ProxyRuntime.Inspect("socks5://127.0.0.1:7897");
+                    Assert(info.Contains(" ms") && info.Contains("IP"), "SOCKS5 HTTPS exit lookup");
+                    return 0;
+                }
+
                 var app = new Application();
                 var baseDir = Path.Combine(Environment.CurrentDirectory, "sandbox-" + Guid.NewGuid().ToString("N"));
                 var live = Path.Combine(baseDir, "LocalState");
@@ -189,13 +196,14 @@ namespace MuseDock
                     Assert(caught, "invalid address rejected");
                 }
 
+                ProxyTests(r);
                 var gui = new App();
                 gui.Build(r);
                 gui.Draw("dashboard");
                 gui.Settings();
                 gui.Draw("settings");
                 gui.Hide();
-                gui.Edit(null);
+                gui.Edit(new Account { Name = "测试账号", Proxy = "socks5://proxy.example.com:1080" });
                 gui.Draw("edit");
                 gui.Hide();
                 gui.Get<TextBox>("Search").Text = "个人";

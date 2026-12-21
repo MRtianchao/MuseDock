@@ -13,6 +13,8 @@ $command=@"
     `$si.WorkingDirectory='$($pkg.InstallLocation.Replace("'","''"))'
     `$si.UseShellExecute=`$false
     if ('$proxy') {
+        `$si.EnvironmentVariables.Remove('NO_PROXY')
+        `$si.EnvironmentVariables.Remove('ALL_PROXY')
         `$si.EnvironmentVariables['HTTP_PROXY']='$proxy'
         `$si.EnvironmentVariables['HTTPS_PROXY']='$proxy'
         `$si.EnvironmentVariables['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS']='--proxy-server=$proxy'

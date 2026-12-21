@@ -93,6 +93,7 @@ namespace MuseDock
         void Hide()
         {
             Get<Grid>("Shade").Visibility = Visibility.Collapsed;
+            Get<StackPanel>("Form").Children.Clear();
             Get<Grid>("Body").IsEnabled = true;
         }
 
@@ -148,96 +149,6 @@ namespace MuseDock
             parent.Children.Add(b);
         }
 
-        static string ShowRoute(string p)
-        {
-            return p == "system" ? "跟随系统" : p.Replace("http://", "");
-        }
-
-        Func<string> ProxyOptions(Panel f, string current, bool global)
-        {
-            var label = Text(global ? "默认代理" : "此账号的代理", 13, "#2B405E", true);
-            label.Margin = Gap(14);
-            f.Children.Add(label);
-            var options = new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                Margin = Gap(10)
-            };
-            f.Children.Add(options);
-            var inherit = new RadioButton
-            {
-                Content = "跟随默认",
-                IsChecked = current == "",
-                Margin = new Thickness(0, 0, 18, 0)
-            };
-            var auto = new RadioButton
-            {
-                Content = "跟随系统",
-                IsChecked = current == "system",
-                Margin = new Thickness(0, 0, 18, 0)
-            };
-            var custom = new RadioButton
-            {
-                Content = "指定 HTTP 代理",
-                IsChecked = current != "" && current != "system"
-            };
-            if (!global)
-                options.Children.Add(inherit);
-            options.Children.Add(auto);
-            options.Children.Add(custom);
-            var line = new DockPanel
-            {
-                Margin = Gap(12)
-            };
-            f.Children.Add(line);
-            var box = new TextBox
-            {
-                Text = current.StartsWith("http://") ? current : (s.C.Proxy == "system" ? "http://127.0.0.1:7897" : s.C.Proxy),
-                MaxLength = 260
-            };
-            Func<string> result = () => inherit.IsChecked == true ? "" : auto.IsChecked == true ? "system" : Host.Normalize(box.Text);
-            var test = Btn("测试端口", delegate
-            {
-            });
-            test.Margin = new Thickness(8, 0, 0, 0);
-            DockPanel.SetDock(test, Dock.Right);
-            line.Children.Add(test);
-            line.Children.Add(box);
-            var feedback = Text("", 12, "#3260A0");
-            feedback.Margin = Gap(4);
-            f.Children.Add(feedback);
-            test.Click += async (o, e) =>
-            {
-                try
-                {
-                    test.IsEnabled = false;
-                    string addr = result();
-                    feedback.Text = "连接中…";
-                    long ms = await Task.Run(() => Host.Probe(addr));
-                    if (box.IsEnabled && addr == result())
-                        feedback.Text = "TCP 端口可连接  ·  " + ms + " ms";
-                }
-                catch (Exception err)
-                {
-                    feedback.Text = err.Message;
-                }
-                finally
-                {
-                    test.IsEnabled = true;
-                }
-            };
-            Action update = () =>
-            {
-                line.Visibility = custom.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-                feedback.Text = inherit.IsChecked == true ? "默认使用 " + ShowRoute(s.C.Proxy) : auto.IsChecked == true ? "使用 Windows 当前网络设置。" : "";
-            };
-            foreach (RadioButton rb in options.Children)
-                rb.Checked += (o, e) => update();
-            box.TextChanged += (o, e) => update();
-            update();
-            return result;
-        }
-
         void Save()
         {
             try
@@ -260,7 +171,7 @@ namespace MuseDock
         {
             var f = Form("代理与设置");
             var proxy = ProxyOptions(f, s.C.Proxy, true);
-            Description(f, "只影响从这里启动的 Muse 主程序。内嵌页面和外部登录浏览器可能沿用系统代理。端口检测不验证出口地区。");
+            Description(f, "S5 转发期间关闭窗口会最小化。内嵌页面和外部浏览器可能沿用系统代理。");
             var quick = new CheckBox
             {
                 Content = "切换和重启时不再询问",
@@ -334,6 +245,41 @@ namespace MuseDock
             name.SelectAll();
         }
 
+        void InspectAccount(Account account)
+        {
+            string route = s.C.Route(account);
+            var panel = Form("检测出口 · " + account.Name);
+            Description(panel, "使用已保存的配置  " + ShowRoute(route));
+            Description(panel, "点击检测将通过此配置请求 api.country.is。结果仅代表该请求，不会切换账号。");
+            var message = Text("等待检测", 14, "#155AF0", true);
+            message.TextWrapping = TextWrapping.Wrap;
+            message.Margin = Gap(16);
+            panel.Children.Add(message);
+            var actions = Actions(panel);
+            Put(actions, Btn("关闭", Hide));
+            var begin = Btn("开始检测", delegate
+            {
+            }, true);
+            Put(actions, begin);
+            begin.Click += async (o, e) =>
+            {
+                begin.IsEnabled = false;
+                message.Text = "正在检测出口…";
+                try
+                {
+                    message.Text = await Task.Run(() => ProxyRuntime.Inspect(route));
+                }
+                catch (Exception err)
+                {
+                    message.Text = err.Message;
+                }
+                finally
+                {
+                    begin.IsEnabled = true;
+                }
+            };
+        }
+
         void Render()
         {
             var list = Get<StackPanel>("Rows");
@@ -387,6 +333,9 @@ namespace MuseDock
                     }));
                 else
                 {
+                    var probe = Btn("检测出口", () => InspectAccount(a));
+                    probe.Padding = new Thickness(10, 8, 10, 8);
+                    Put(action, probe);
                     Put(action, Btn("编辑", () => Edit(a)));
                     if (current)
                     {
@@ -404,7 +353,7 @@ namespace MuseDock
 
                 var route = new StackPanel
                 {
-                    Width = 184,
+                    Width = 160,
                     VerticalAlignment = VerticalAlignment.Center,
                     Margin = new Thickness(12, 0, 10, 0)
                 };
@@ -443,6 +392,7 @@ namespace MuseDock
 #if TEST
         Process p=null;
 #else
+            ProxyRuntime.Cleanup();
             var p = Host.Running();
 #endif
             bool live = p != null;
@@ -455,7 +405,7 @@ namespace MuseDock
             {
                 string key = Host.Stamp(p);
                 if (key == s.C.LastLaunch)
-                    extra = route == s.C.LastProxy ? "  ·  已按此配置启动" : "  ·  重启后生效";
+                    extra = route == s.C.LastProxy ? (Socks.Is(route) ? (ProxyRuntime.Active ? "  ·  S5 转发中" : "  ·  转发已停止，请重启") : "  ·  已按此配置启动") : "  ·  重启后生效";
                 else
                     extra = "  ·  从外部启动";
             }
@@ -577,6 +527,13 @@ namespace MuseDock
                 {
                     e.Cancel = true;
                     Info("操作完成后即可关闭。");
+                }
+                else if (ProxyRuntime.Active)
+                {
+                    e.Cancel = true;
+                    Hide();
+                    win.WindowState = WindowState.Minimized;
+                    Info("SOCKS5 转发中，退出 Muse 后即可关闭。");
                 }
             };
             tick = new DispatcherTimer

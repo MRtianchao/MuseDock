@@ -2,7 +2,7 @@
 
 **Windows 上的 Muse 多账号管理与启动工具。** 为每个账号保留独立的本地配置，切换时自动退出并重新启动 Microsoft Store 版 Muse。
 
-A Windows profile switcher and launcher for Muse from Meta. Each profile has its own local app data and optional HTTP proxy. Sign in through the official Muse app.
+A Windows profile switcher and launcher for Muse from Meta. Each profile has its own local app data and optional HTTP or SOCKS5 proxy. Sign in through the official Muse app.
 
 ![Muse Dock 主界面，使用模拟账号](docs/dashboard.png)
 
@@ -10,7 +10,7 @@ A Windows profile switcher and launcher for Muse from Meta. Each profile has its
 
 - **切换账号**　添加本地别名，按别名或备注搜索，归档和恢复不常用的账号。
 - **管理启动**　启动、唤起或重启 Muse。确认一次后可选择以后直接切换。
-- **网络设置**　首次使用跟随 Windows 系统设置。可设置默认 HTTP 代理，也可给单个账号单独指定代理并测试端口。
+- **网络设置**　首次使用跟随 Windows 系统设置。可按账号指定 HTTP 或 SOCKS5 代理，检测出口 IP、国家或地区与延迟。
 - **中断恢复**　移动资料前保存切换记录。失败时尝试回滚，遇到同名文件或资料缺失时停止操作。
 
 ## 运行环境
@@ -51,7 +51,16 @@ Windows x64、.NET Framework 4.8、Windows PowerShell 5.1。使用应用需要�
 
 如遇异常中断，先完全退出 Muse，打开 Muse Dock 按提示恢复。切勿直接清空资料目录。停用工具前请先切回希望保留在 Muse 中的账号。更多内容见[安全说明](SECURITY.md)。
 
-HTTP 代理支持主机名或 IPv4 和端口，不支持携带密码的 URL 或 SOCKS。修改代理后需要重启 Muse。端口测试只检查 TCP 可达性。内嵌页面和外部登录浏览器可能使用系统网络设置。工具不修改系统代理。
+### SOCKS5 与出口检测
+
+1. 在“代理与设置”里选择全局网络，或在账号右侧点“编辑”，选择 **SOCKS5**，为该账号单独绑定线路。选择“默认”会继承全局配置，“系统”则跟随 Windows。
+2. 输入主机和端口，例如 `proxy.example.com:1080`。用户名和密码分别填写。免认证节点请将两项都留空。更换节点地址会清空旧凭据，避免把密码交给其他节点。
+3. 点击“检测出口”，通过所选线路访问 https://api.country.is/ 。检测返回本次请求的公网 IP、国家或地区和 HTTPS 请求总耗时，包含代理连接、握手和服务响应时间。它不是 ICMP ping，IP 地理数据也可能不准确。检测结果不写入账号配置。账号列表中的“检测出口”使用已保存的设置，无需切换账号。
+4. 保存后，从 Muse Dock 启动或重启 Muse。切换前先检查 SOCKS5 协商及认证。启用 S5 时，Muse Dock 在随机本机回环端口提供 HTTP 转发，关闭管理窗口会最小化。退出 Muse 后会释放端口。请勿在转发时强制退出管理工具。
+
+支持 HTTP 和 SOCKS5 上游的主机名或 IPv4 地址。HTTP 上游不支持认证。SOCKS5 支持 TCP、远程域名解析和用户名密码认证，不转发 UDP。凭据由 Windows DPAPI 当前用户保护，不随地址显示。SOCKS5 本身不加密认证数据，请使用可信代理和网络。请勿将索引或备份文件分享给他人。
+
+检测针对所选网络配置，不能证明 Muse 的每个请求都经过该线路。内嵌页面、外部浏览器或单独的网络组件可能沿用系统设置。工具不修改系统代理，不保证不同代理具有不同出口。
 
 ## 测试与贡献
 
